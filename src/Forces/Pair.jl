@@ -423,15 +423,15 @@ function contribute_pair_force!(p_i, p_j, dx, dxn, t, dt,rngs_particles, system,
                 sigma_j_dot_dx_perp = @MVector zeros(length(dx))
                     
                 if force.traceless
-                    sigma_i_dot_dx = force.parray[get_param_ind(force.ontypes, p_i.type)] * ( dot(p_i.p,dx) .* p_i.p - 0.5 * dx)
+                    sigma_i_dot_dx = force.parray[get_param_ind(force.ontypes, p_i.type)] * ( dot(p_i.p, dx) .* p_i.p - dx ./3)
 
-                    sigma_j_dot_dx = force.parray[get_param_ind(force.ontypes, p_j.type)] * ( dot(p_j.p, dx) .* p_j.p - 0.5 * dx)
+                    sigma_j_dot_dx = force.parray[get_param_ind(force.ontypes, p_j.type)] * ( dot(p_j.p, dx) .* p_j.p - dx ./3)
 
 
 
-                    sigma_i_dot_dx_perp = force.parray[get_param_ind(force.ontypes, p_i.type)] *  (dot(p_i.p,cross(dx,z_hat)) .* p_i.p - 0.5 * cross(dx,z_hat)) 
+                    sigma_i_dot_dx_perp = force.parray[get_param_ind(force.ontypes, p_i.type)] *  (dot(p_i.p,cross(dx,z_hat)) .* p_i.p - cross(dx,z_hat) ./3) 
 
-                    sigma_j_dot_dx_perp = force.parray[get_param_ind(force.ontypes, p_j.type)] *  (dot(p_j.p,cross(dx,z_hat)).* p_j.p- 0.5 * cross(dx,z_hat)) 
+                    sigma_j_dot_dx_perp = force.parray[get_param_ind(force.ontypes, p_j.type)] *  (dot(p_j.p,cross(dx,z_hat)).* p_j.p - cross(dx,z_hat) ./3) 
 
 
                 else
@@ -485,7 +485,7 @@ the xy-plane.
 - `ontypes`: particle type (`Int`) or types (`Vector{Int}`) this force acts on. Both
     particles must have a type in `ontypes`.
 - `torque`: if `true`, also add the torque `(dx / 2) × f_i`
-- `traceless`: if `true`, use the traceless stress `s (p p - I/2)`
+- `traceless`: if `true`, use the traceless stress `s (p p - I/3)`
 - `rfact`: interaction range, as a multiple of `R_i + R_j`
 - `k_par`: strength of the force along `dx` (a number)
 - `k_per`: strength of the force perpendicular to `dx` (a number)
@@ -532,15 +532,15 @@ function contribute_pair_force!(p_i, p_j, dx, dxn, t, dt,rngs_particles, system,
 
 
             if force.traceless
-                sigma_i_dot_dx.= force.parray[get_param_ind(force.ontypes, p_i.type)] .* ( dot(p_i.p,dx) .* p_i.p - 0.5 .* dx)
+                sigma_i_dot_dx.= force.parray[get_param_ind(force.ontypes, p_i.type)] .* ( dot(p_i.p,dx) .* p_i.p -  dx ./3)
 
-                sigma_j_dot_dx.= force.parray[get_param_ind(force.ontypes, p_j.type)] .* ( dot(p_j.p, dx) .* p_j.p - 0.5 .* dx)
+                sigma_j_dot_dx.= force.parray[get_param_ind(force.ontypes, p_j.type)] .* ( dot(p_j.p, dx) .* p_j.p -  dx ./3)
 
 
 
-                sigma_i_dot_dx_perp.= force.parray[get_param_ind(force.ontypes, p_i.type)] .*  (dot(p_i.p, cross(dx,z_hat)) .* p_i.p - 0.5 .* cross(dx, z_hat)) 
+                sigma_i_dot_dx_perp.= force.parray[get_param_ind(force.ontypes, p_i.type)] .*  (dot(p_i.p, cross(dx,z_hat)) .* p_i.p - cross(dx, z_hat) ./3) 
 
-                sigma_j_dot_dx_perp.= force.parray[get_param_ind(force.ontypes, p_j.type)] .*  (dot(p_j.p, cross(dx,z_hat)).* p_j.p- 0.5 .* cross(dx, z_hat)) 
+                sigma_j_dot_dx_perp.= force.parray[get_param_ind(force.ontypes, p_j.type)] .*  (dot(p_j.p, cross(dx,z_hat)).* p_j.p-  cross(dx, z_hat) ./3) 
 
 
             else
@@ -877,11 +877,41 @@ function contribute_pair_force!(p_i, p_j, dx, dxn, t, dt,rngs_particles, system,
 
     if p_i.type in force.ontypes && p_j.type in force.ontypes
 
-        A = a = force.Aarray[get_param_ind(force.ontypes, p_i.type),get_param_ind(force.ontypes, p_j.type)]
+        A = force.Aarray[get_param_ind(force.ontypes, p_i.type),get_param_ind(force.ontypes, p_j.type)]
 
         a = force.aarray[get_param_ind(force.ontypes, p_i.type),get_param_ind(force.ontypes, p_j.type)]
 
         p_i.f += -A * exp(-dxn/a) * dx/dxn
+
+    end
+    return p_i
+
+end
+
+@kwdef struct exp_repulsion_neighbours{TA, Ta} <: PairForce
+    ontypes::Union{Int64,Vector{Int64}}
+    Aarray::TA
+    aarray::Ta
+    close_neigbours_range::Float64
+    Nmax::Float64
+end
+
+function contribute_pair_force!(p_i, p_j, dx, dxn, t, dt,rngs_particles, system, force::exp_repulsion_neighbours)
+
+    if p_i.type in force.ontypes && p_j.type in force.ontypes
+
+        if dxn <= force.close_neigbours_range
+            p_i.Ntally += 1
+        end
+
+        #Nfact = max( 1.0 - 1.0 * p_j.Nread*p_i.Nread/force.Nmax^2 , 0.0 )
+        Nfact= exp(- (p_j.Nread+p_i.Nread-2)/force.Nmax)
+
+        A = force.Aarray[get_param_ind(force.ontypes, p_i.type),get_param_ind(force.ontypes, p_j.type)]
+
+        a = force.aarray[get_param_ind(force.ontypes, p_i.type),get_param_ind(force.ontypes, p_j.type)]
+
+        p_i.f += -A * Nfact * exp(-dxn/a) * dx/dxn
 
     end
     return p_i
@@ -922,9 +952,10 @@ function contribute_pair_force!(p_i, p_j, dx, dxn, t, dt,rngs_particles ,system,
 
                 drs = SVector{3, Float64}(dx[1]+xsrel_j[nj] -xsrel_i[ni] , dx[2]+ysrel_j[nj] -ysrel_i[ni], 0.)
 
-                drsn = norm(drs)
+                drs2 = sum(abs2,drs)
 
-                if drsn<d2R
+                if drs2 < d2R^2
+                    drsn = sqrt(drs2)
 
                     drx_normalized = drs[1]/drsn
                     dry_normalized = drs[2]/drsn

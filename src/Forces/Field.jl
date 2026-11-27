@@ -22,25 +22,7 @@ function contribute_field_force!(p_i, field_j, field_indices, t, dt, rngs_partic
     return p_i, field_j
 end
 
-@kwdef struct align_with_gradC<:FieldForce
-    ontypes::Union{Int64,Vector{Int64}}
-    J::Float64
-end
 
-function contribute_field_force!(p_i,field_j,field_indices, t, dt, rngs_particles, system, force::align_with_gradC)
-    if p_i.type[1] in force.ontypes && field_j.type in force.ontypes
-
-
-        x_index = field_indices[1]
-        y_index = field_indices[2]
-
-        ∇C = kernel_grad(p_i,field_j, x_index, y_index)
-
-        p_i.T+= force.J*cross(p_i.p, ∇C)
-    end
-
-    return p_i, field_j
-end
 
 
 
@@ -90,7 +72,74 @@ function contribute_field_force!(p_i,field_j,field_indices, t, dt, rngs_particle
     return p_i, field_j
 
 end
+@kwdef struct align_with_gradC<:FieldForce
+    ontypes::Union{Int64,Vector{Int64}}
+    J::Float64
+end
 
+function contribute_field_force!(p_i,field_j,field_indices, t, dt, rngs_particles, system, force::align_with_gradC)
+    if p_i.type in force.ontypes && field_j.type in force.ontypes
+
+
+        x_index = field_indices[1]
+        y_index = field_indices[2]
+
+        ∇C = kernel_grad(p_i,field_j, x_index, y_index)
+
+        p_i.T+= force.J*cross(p_i.p, ∇C)
+    end
+
+    return p_i, field_j
+end
+
+
+
+@kwdef struct field_propulsion_proportional_interpolation{Tif} <:FieldForce
+    ontypes::Union{Int64,Vector{Int64}}
+    consumption::Float64
+    interpolation_function::Tif
+end
+
+function contribute_field_force!(p_i,field_j,field_indices, t, dt, rngs_particles,system, force::field_propulsion_proportional_interpolation)
+    if p_i.type in force.ontypes && field_j.type in force.ontypes
+        x_index = field_indices[1]
+        y_index = field_indices[2]
+        #print(x_index)
+
+        cavg = 0.0
+
+        kernel_x = p_i.kernel_x
+        kernel_y = p_i.kernel_y
+
+        for ki in eachindex(kernel_x)
+
+            xki = kernel_x[ki]
+            yki = kernel_y[ki]
+            xbin_ind, ybin_ind = kernel2index_polar(p_i,field_j, x_index, y_index, xki, yki)
+
+            
+            
+            if field_j.C[xbin_ind, ybin_ind]>0
+                cavg+= field_j.C[xbin_ind, ybin_ind]
+                field_j.Cf[xbin_ind, ybin_ind]+=-force.consumption * field_j.C[xbin_ind, ybin_ind]
+            end
+
+            if field_j.C[xbin_ind, ybin_ind]<0
+                field_j.Cf[xbin_ind, ybin_ind]=0
+            end
+            
+        end
+        cavg/=length(kernel_x)
+        if cavg>0
+            v0fact = force.interpolation_function(cavg)
+            p_i.f += p_i.zeta * v0fact * SVector{3, Float64}(p_i.p[1],p_i.p[2], 0.)
+    
+        end
+    end
+
+    return p_i, field_j
+
+end
 
 
 

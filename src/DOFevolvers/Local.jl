@@ -200,8 +200,6 @@ function evolve_locally!(p_i, t, dt, dofevolver::overdamped_deform)
 
         dLmda_dt21 = -tau_inv * (L21 - L021) + tau_inv * R0/(2*mu_dynamic) *sigma21
 
-    
-
 
         temp_Lambda =  Lambda + SMatrix{2,2, Float64, 4}(dLmda_dt11, dLmda_dt21, dLmda_dt12, dLmda_dt22) * dt
 
@@ -256,6 +254,24 @@ function evolve_locally!(p_i, t, dt, dofevolver::overdamped_deform)
         p_i.stress *=0.0
 
     #Update aspect ratio?
+    end
+    return p_i
+end
+
+
+@kwdef struct neighbour_memory_Nread_Ntally<:LocalDOFevolver
+    ontypes::Union{Int64,Vector{Int64}}
+end
+
+function evolve_locally!(p_i, t, dt, dofevolver::neighbour_memory_Nread_Ntally)
+    if p_i.type in dofevolver.ontypes
+
+        Nread_new = p_i.Ntally
+
+        p_i.Nread = Nread_new
+
+        p_i.Ntally = 0
+
     end
     return p_i
 end

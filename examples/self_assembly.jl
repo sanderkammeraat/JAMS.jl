@@ -41,10 +41,9 @@ function simulation()
     kpar = 1
     kper = 0
     a = 2.5
-    D = 0.2
-    epsilon = 1.
+    D = 0.08
 
-    forces = (Forces.pair_polar_alignment(1, 2., .3),Forces.morse(1,0.08,2.5),
+    forces = (Forces.pair_polar_alignment(1, 2., .3),Forces.morse(1,D,a),
     Forces.self_propulsion(1,0.02),Forces.rotational_noise_3d(ontypes=1,Dr=0.001),Forces.repulsive_soft_disk(2,1.),Forces.pairAN(1,true,false,2., kpar, kper, 0.1))
 
     dofevolvers = (DOFevolvers.overdamped_xvf(1),DOFevolvers.overdamped_pqT(1))
@@ -65,7 +64,7 @@ function simulation()
     print(sizes)
 
 
-    system = System(sizes=sizes, initial_particle_state = initial_state,forces = forces, dofevolvers = dofevolvers, Periodic=true,rcut_pair_global=2.5*(1+poly));
+    system = System(sizes=sizes, initial_particle_state = initial_state,forces = forces, dofevolvers = dofevolvers, Periodic=true,rcut_pair_global=3*(1+poly));
     
     sim = Euler_integrator(system,0.05, 5e4,Tplot=10,fps=60,plot_functions=(custom_sized_points!,custom_directors!,LPlot.velocity_vectors!),plotdim=3); 
 

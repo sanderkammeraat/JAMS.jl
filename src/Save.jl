@@ -81,6 +81,12 @@ function polar_shape_minimal_xy!(current_frame_group, current_particle_state, cu
     current_frame_group["ysrel"] = [p_i.ysrel[j] for p_i in current_particle_state for j in eachindex(p_i.ysrel)]
 
 
+    #current_frame_group["xs"] = [p_i.x[1] + p_i.xsrel[j] for p_i in current_particle_state for j in eachindex(p_i.xsrel)]
+    #current_frame_group["ys"] = [p_i.x[2] + p_i.ysrel[j] for p_i in current_particle_state for j in eachindex(p_i.ysrel)]
+
+    current_frame_group["ids"] = [p_i.id for p_i in current_particle_state for j in eachindex(p_i.ysrel)]
+    current_frame_group["Rs"] = [p_i.Rs[j] for p_i in current_particle_state for j in eachindex(p_i.Rs)]
+
 
     return current_frame_group
 

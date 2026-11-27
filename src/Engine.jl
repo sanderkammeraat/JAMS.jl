@@ -154,8 +154,7 @@ function save_raw_obj_data!(file_group, obj)
 end
 
 
-function save_raw_metadata!(file, system,external_forces,pair_forces, field_forces,local_dofevolvers, global_dofevolvers, field_dofevolvers,
-     integration_tax,dt,t_stop,Tsave,save_tax, master_seed)
+function save_raw_metadata!(file, system,external_forces,pair_forces, field_forces,local_dofevolvers, global_dofevolvers, field_dofevolvers, dt,t_stop,Tsave,save_tax, master_seed)
 
     create_group(file, "system")
 
@@ -233,8 +232,8 @@ function save_raw_metadata!(file, system,external_forces,pair_forces, field_forc
 
     create_group(file, "integration_info")
 
-
-    file["integration_info"]["integration_tax"] = integration_tax
+    #Next line takes too much space
+    #file["integration_info"]["integration_tax"] = integration_tax
 
     file["integration_info"]["Tsave"] = Tsave
 
@@ -307,8 +306,8 @@ With `Tsave`, `save_functions` and `save_folder_path` set, three files are writt
 
 - `raw_data.h5`: HDF5 file with the parameters of the system, forces and DOF evolvers, and
     one group `frames/1`, `frames/2`, ... per saved frame, filled by the `save_functions`
-- `JAMs_container.jld2`: the [`System`](@ref) and integration settings (Julia objects)
-- `JAMs_final_state.jld2`: the final state as a [`JAMS.SIM`](@ref) under the key `"SIM"`
+- `JAMS_container.jld2`: the [`System`](@ref) and integration settings (Julia objects)
+- `JAMS_final_state.jld2`: the final state as a [`JAMS.SIM`](@ref) under the key `"SIM"`
 
 The simulation refuses to start if these files already exist, so nothing is overwritten.
 
@@ -342,7 +341,7 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
 
 
     if system.Periodic==false
-        @warn ("JAMs: System is set to non-periodic: you should make sure particles always stay in system sizes for correctly working cell lists. The program will catch this by throwing an error if a particle is detected outside the box.")
+        @warn ("JAMS: System is set to non-periodic: you should make sure particles always stay in system sizes for correctly working cell lists. The program will catch this by throwing an error if a particle is detected outside the box.")
     else
         #Minimal image requires rcutoff <L/2
         for dim=1:2
@@ -413,53 +412,54 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
         mkpath(save_folder_path)
 
         if isnothing(save_tag)
-            JAMs_file_name = "JAMs_container.jld2"
+            JAMS_file_name = "JAMS_container.jld2"
 
-            JAMs_final_state_file_name = "JAMs_final_state.jld2"
+            JAMS_final_state_file_name = "JAMS_final_state.jld2"
             
             raw_data_file_name = "raw_data.h5"
         else
-            JAMs_file_name = save_tag * "_"* "JAMs_container.jld2"
+            JAMS_file_name = save_tag * "_"* "JAMS_container.jld2"
 
-            JAMs_final_state_file_name = save_tag * "_"* "JAMs_final_state.jld2"
+            JAMS_final_state_file_name = save_tag * "_"* "JAMS_final_state.jld2"
             
             raw_data_file_name = save_tag * "_"*"raw_data.h5"
         end
 
-        if isfile(joinpath(save_folder_path, JAMs_file_name)) || isfile(joinpath(save_folder_path, raw_data_file_name)) ||  isfile(joinpath(save_folder_path, JAMs_final_state_file_name))
-            error("JAMs: Specified save folder already contains JAMs file(s): " * JAMs_file_name * " and/or " * raw_data_file_name*". JAMs aborted to prevent overwriting.")
+        if isfile(joinpath(save_folder_path, JAMS_file_name)) || isfile(joinpath(save_folder_path, raw_data_file_name)) ||  isfile(joinpath(save_folder_path, JAMS_final_state_file_name))
+            error("JAMS: Specified save folder already contains JAMS file(s): " * JAMS_file_name * " and/or " * raw_data_file_name*". JAMS aborted to prevent overwriting.")
         end
 
         #Store system and integration info in JAMS container
-        jldopen(joinpath(save_folder_path, JAMs_file_name),"a+") do JAMs_file
+        jldopen(joinpath(save_folder_path, JAMS_file_name),"a+") do JAMS_file
 
-            JAMs_file["system"] = system
+            JAMS_file["system"] = system
 
-            JAMs_file["integration_info/integration_tax"] = integration_tax
+            #It takes too much space to save the full integration axis
+            #JAMS_file["integration_info/integration_tax"] = integration_tax
 
-            JAMs_file["integration_info/dt"] = dt
+            JAMS_file["integration_info/dt"] = dt
 
-            JAMs_file["integration_info/t_stop"] = t_stop
+            JAMS_file["integration_info/t_stop"] = t_stop
 
-            JAMs_file["integration_info/Tsave"] = Tsave
+            JAMS_file["integration_info/Tsave"] = Tsave
 
-            JAMs_file["integration_info/save_tax"] = save_tax
+            JAMS_file["integration_info/save_tax"] = save_tax
 
-            JAMs_file["integration_info/master_seed"] = master_seed
+            JAMS_file["integration_info/master_seed"] = master_seed
 
             if !isnothing(save_functions)
-                JAMs_file["integration_info/save_functions"] = save_functions
+                JAMS_file["integration_info/save_functions"] = save_functions
             end
 
             if !isnothing(Tplot)
 
-                JAMs_file["integration_info/Tplot"] = Tplot
+                JAMS_file["integration_info/Tplot"] = Tplot
 
-                JAMs_file["integration_info/fps"] = fps
+                JAMS_file["integration_info/fps"] = fps
 
-                JAMs_file["integration_info/plot_functions"] = plot_functions
+                JAMS_file["integration_info/plot_functions"] = plot_functions
 
-                JAMs_file["integration_info/plotdim"] = plotdim
+                JAMS_file["integration_info/plotdim"] = plotdim
 
 
             end
@@ -471,7 +471,7 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
         #Store similar info in raw_data container
         h5open(joinpath(save_folder_path, raw_data_file_name),"cw") do raw_data_file
 
-            save_raw_metadata!(raw_data_file, system,external_forces,pair_forces, field_forces,local_dofevolvers, global_dofevolvers, field_dofevolvers, integration_tax,dt, t_stop, Tsave,save_tax,master_seed)
+            save_raw_metadata!(raw_data_file, system,external_forces,pair_forces, field_forces,local_dofevolvers, global_dofevolvers, field_dofevolvers,dt, t_stop, Tsave,save_tax,master_seed)
 
         end
    
@@ -497,7 +497,7 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
     #Store frame data here
     frame_group = !isnothing(Tsave) ? create_group(raw_data_file, "frames") : nothing
 
-    #JAMs_file =  !isnothing(Tsave) ? jldopen(joinpath(save_folder_path, JAMs_file_name),"a+") : nothing
+    #JAMS_file =  !isnothing(Tsave) ? jldopen(joinpath(save_folder_path, JAMS_file_name),"a+") : nothing
 
     #Loop over time
     #Variable to keep track of the number of frames saved
@@ -533,7 +533,7 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
     
                     for save_function in save_functions
 
-                        raw_data_file=save_function(current_frame_group,current_particle_state,current_field_state, n, Tsave, t,frame_counter)
+                        save_function(current_frame_group,current_particle_state,current_field_state, n, Tsave, t,frame_counter)
                         
                     end
 
@@ -551,9 +551,9 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
 
 
                 if !isnothing(Tsave)
-                    jldopen(joinpath(save_folder_path, JAMs_final_state_file_name),"a+",iotype=IOStream ) do JAMs_file
+                    jldopen(joinpath(save_folder_path, JAMS_final_state_file_name),"a+",iotype=IOStream ) do JAMS_file
 
-                        JAMs_file["SIM"]=SIM(final_particle_state, final_field_state, deepcopy(dt), deepcopy(t_stop), deepcopy(system),true);
+                        JAMS_file["SIM"]=SIM(final_particle_state, final_field_state, deepcopy(dt), deepcopy(t_stop), deepcopy(system),true);
                     end
                 end
 
@@ -733,7 +733,7 @@ end
 function check_outside_system(i,p_i, system_sizes)
     for j in eachindex(p_i.x)
         if p_i.x[j]>system_sizes[j]/2 || p_i.x[j]<-system_sizes[j]/2
-            error("JAMs: Particle i = $i is outside simulation box dimension $j. This invalidates cell lists. Suggested fix: make sure particles always stay inside system sizes by increasing the system size of the relevant dimension.")
+            error("JAMS: Particle i = $i is outside simulation box dimension $j. This invalidates cell lists. Suggested fix: make sure particles always stay inside system sizes by increasing the system size of the relevant dimension.")
         end
     end
 

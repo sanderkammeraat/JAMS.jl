@@ -140,8 +140,8 @@ function field_magnitude!(f,ax, cpsO, cfsO)
     #heatmap!(ax,field_centers1,field_centers2,field_C, alpha=0.2,colormap=:jet,colorrange=(0.0,1))
     #Colorbar(f[1,2], limits = (0.0, 1), label="Concentration c",colormap=(:jet,0.2))
 
-    heatmap!(ax,field_centers1,field_centers2,field_C, alpha=0.2,colormap=:jet,colorrange=(0.0,2))
-    Colorbar(f[1,2], limits = (0, 2), label="Concentration c",colormap=(:jet,0.2))
+    hm = heatmap!(ax,field_centers1,field_centers2,field_C, alpha=0.2,colormap=:jet,colorrange=(0.0,1.1))
+    Colorbar(f[1,2], hm, label="Concentration c")
     vlines!(ax,field_edges1_l, color="grey", alpha=0.1)
     hlines!(ax,field_edges2_l, color="grey", alpha=0.1)
     vlines!(ax,field_edges1_r, color="grey", alpha=0.1)
@@ -721,6 +721,21 @@ function shape_orientation!(f,ax, cpsO, cfsO)
     scatter!(ax, pts, color=c, markersize=s, marker = Circle, markerspace=:data,alpha=1., strokecolor=:transparent, strokewidth=0,colormap=:phase,colorrange=(-pi,pi))
     return ax
 end
+
+
+function shape_neighbours!(f,ax, cpsO, cfsO)
+    shapes = @lift filter(p -> p isa Particles.PolarShapeKernel, $cpsO)
+    isempty(shapes[]) && return ax
+
+    c = @lift([ p_i.Nread for p_i in $shapes for j in eachindex(p_i.xsrel)])
+    s = @lift( [2*p_i.Rs[j] for p_i in $shapes for j in eachindex(p_i.xsrel)] )
+
+    pts = @lift([Point2f(p_i.x[1] + p_i.xsrel[j], p_i.x[2] + p_i.ysrel[j]) for p_i in $shapes for j in eachindex(p_i.xsrel)])
+
+    scatter!(ax, pts, color=c, markersize=s, marker = Circle, markerspace=:data,alpha=1., strokecolor=:transparent, strokewidth=0,colormap=:viridis,colorrange=(0,6))
+    return ax
+end
+
 
 
 
