@@ -494,10 +494,6 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
     #Open the files to update over simulation run time
     raw_data_file = !isnothing(Tsave) ? h5open(joinpath(save_folder_path, raw_data_file_name),"r+") : nothing
 
-    #Store frame data here
-    frame_group = !isnothing(Tsave) ? create_group(raw_data_file, "frames") : nothing
-
-    #JAMS_file =  !isnothing(Tsave) ? jldopen(joinpath(save_folder_path, JAMS_file_name),"a+") : nothing
 
     #Loop over time
     #Variable to keep track of the number of frames saved
@@ -528,12 +524,10 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
             if !isnothing(Tsave) && !isnothing(save_functions)
                 if (n-1)%Tsave==0
 
-                    #Add a new subgroup for this specific frame
-                    current_frame_group=create_group(frame_group, string(frame_counter))
     
                     for save_function in save_functions
 
-                        save_function(current_frame_group,current_particle_state,current_field_state, n, Tsave, t,frame_counter)
+                        save_function(raw_data_file,current_particle_state,current_field_state, n, Tsave, t,frame_counter)
                         
                     end
 
