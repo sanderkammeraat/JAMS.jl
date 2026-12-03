@@ -275,3 +275,18 @@ function evolve_locally!(p_i, t, dt, dofevolver::neighbour_memory_Nread_Ntally)
     end
     return p_i
 end
+
+@kwdef struct C_memory_Cread_Cwrite<:LocalDOFevolver
+    ontypes::Union{Int64,Vector{Int64}}
+end
+
+function evolve_locally!(p_i, t, dt, dofevolver::C_memory_Cread_Cwrite)
+    if p_i.type in dofevolver.ontypes
+
+        Cread_new = p_i.Cwrite
+
+        p_i.Cread = Cread_new
+
+    end
+    return p_i
+end

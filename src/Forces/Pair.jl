@@ -918,6 +918,33 @@ function contribute_pair_force!(p_i, p_j, dx, dxn, t, dt,rngs_particles, system,
 
 end
 
+@kwdef struct exp_repulsion_C{TA, Ta,Tb} <: PairForce
+    ontypes::Union{Int64,Vector{Int64}}
+    Aarray::TA
+    aarray::Ta
+    barray::Tb
+    
+end
+
+function contribute_pair_force!(p_i, p_j, dx, dxn, t, dt,rngs_particles, system, force::exp_repulsion_C)
+
+    if p_i.type in force.ontypes && p_j.type in force.ontypes
+
+        #Nfact = max( 1.0 - 1.0 * p_j.Nread*p_i.Nread/force.Nmax^2 , 0.0 )
+        b = force.barray[get_param_ind(force.ontypes, p_i.type),get_param_ind(force.ontypes, p_j.type)]
+        Cfact= exp(- b* (p_i.Cread - 1) * (p_j.Cread - 1))
+
+        A = force.Aarray[get_param_ind(force.ontypes, p_i.type),get_param_ind(force.ontypes, p_j.type)]
+
+        a = force.aarray[get_param_ind(force.ontypes, p_i.type),get_param_ind(force.ontypes, p_j.type)]
+
+        p_i.f += -A * Cfact * exp(-dxn/a) * dx/dxn
+
+    end
+    return p_i
+
+end
+
 
 struct shape_repulsive_soft_disk{T1} <: PairForce
     ontypes::Union{Int64,Vector{Int64}}

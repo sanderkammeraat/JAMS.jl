@@ -227,6 +227,9 @@ end
     Nread::Int64 = 0
     Ntally::Int64 = 0
 
+    Cwrite::Float64 = 1.
+    Cread::Float64 = 1.
+
     x::SVector{3, Float64} #This now takes the interpretation as the COM location
     xuw::SVector{3, Float64} = @SVector [0.0, 0.0, 0.0]
 
@@ -254,7 +257,7 @@ end
 end
 
 #Allow default kernel to work
-PolarShapeKernel(id, type, m, zeta, zeta_R, R,Nread,Ntally, x, xuw, v, f, p, q, T, kernel_x, kernel_y, xsrel0, ysrel0, xsrel, ysrel, Rs) = PolarShapeKernel{length(kernel_x),length(xsrel0)}(id, type, m, zeta, zeta_R, R,Nread,Ntally, x, xuw, v, f, p, q, T, kernel_x, kernel_y, xsrel0, ysrel0, xsrel, ysrel, Rs)
+PolarShapeKernel(id, type, m, zeta, zeta_R, R,Nread,Ntally,Cwrite,Cread, x, xuw, v, f, p, q, T, kernel_x, kernel_y, xsrel0, ysrel0, xsrel, ysrel, Rs) = PolarShapeKernel{length(kernel_x),length(xsrel0)}(id, type, m, zeta, zeta_R, R,Nread,Ntally,Cwrite,Cread, x, xuw, v, f, p, q, T, kernel_x, kernel_y, xsrel0, ysrel0, xsrel, ysrel, Rs)
 
 
 #module end

@@ -32,6 +32,7 @@ include("Save.jl")
 include("LPlot.jl")
 include("Initial.jl")
 include("DOFevolvers.jl")
+include("EarlyEnd.jl")
 
 
 #Make structs available to user
@@ -43,6 +44,7 @@ include("DOFevolvers.jl")
 @reexport using .LPlot
 @reexport using .Initial
 @reexport using .Save
+@reexport using .EarlyEnd
 
 
 

@@ -30,6 +30,7 @@ end
     ontypes::Union{Int64,Vector{Int64}}
     consumption::Float64
     interpolation_function::Tif
+    write_C::Bool = false
 end
 
 function contribute_field_force!(p_i,field_j,field_indices, t, dt, rngs_particles,system, force::field_propulsion_interpolation)
@@ -62,6 +63,13 @@ function contribute_field_force!(p_i,field_j,field_indices, t, dt, rngs_particle
             
         end
         cavg/=length(kernel_x)
+
+        if force.write_C
+            p_i.Cwrite = cavg
+        end
+
+
+
         if cavg>0
             v0fact = force.interpolation_function(cavg)
             p_i.f += p_i.zeta * v0fact * SVector{3, Float64}(p_i.p[1],p_i.p[2], 0.)
@@ -98,6 +106,7 @@ end
     ontypes::Union{Int64,Vector{Int64}}
     consumption::Float64
     interpolation_function::Tif
+    write_C::Bool = false
 end
 
 function contribute_field_force!(p_i,field_j,field_indices, t, dt, rngs_particles,system, force::field_propulsion_proportional_interpolation)
@@ -130,6 +139,9 @@ function contribute_field_force!(p_i,field_j,field_indices, t, dt, rngs_particle
             
         end
         cavg/=length(kernel_x)
+        if force.write_C
+            p_i.Cwrite = cavg
+        end
         if cavg>0
             v0fact = force.interpolation_function(cavg)
             p_i.f += p_i.zeta * v0fact * SVector{3, Float64}(p_i.p[1],p_i.p[2], 0.)
@@ -156,10 +168,17 @@ function kernel2index_polar(p_i, field_j, x_index, y_index, x_kernel, y_kernel)
     xkirot = xki* p_i.p[1]  -   yki * p_i.p[2]
     ykirot = xki* p_i.p[2]  +  yki * p_i.p[1]
 
-    
-    xbin_ind = x_index + floor(Int64,xkirot/field_j.lbin)
+    xr = round(Int64,xkirot/field_j.lbin)
 
-    ybin_ind = y_index + floor(Int64,ykirot/field_j.lbin)
+    yr = round(Int64,ykirot/field_j.lbin)
+    
+    xbin_ind = x_index + xr - round(Int64,p_i.p[1])
+
+    ybin_ind = y_index + yr - round(Int64,p_i.p[2])
+    
+    # xbin_ind = x_index + floor(Int64,xkirot/field_j.lbin)
+
+    # ybin_ind = y_index + floor(Int64,ykirot/field_j.lbin)
 
     xlen = size(field_j.Cf)[1]
     ylen  = size(field_j.Cf)[2]

@@ -313,7 +313,7 @@ The simulation refuses to start if these files already exist, so nothing is over
 
 Live plotting (`Tplot`, `plot_functions`) requires `using GLMakie` after `using JAMS`.
 """
-function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_functions=nothing, save_folder_path=nothing, save_tag=nothing, Tplot=nothing, fps=30, plot_functions=nothing,plotdim=2,record_folder_path=nothing,crf=23,res=nothing,format="mp4",sbs=false)
+function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_functions=nothing, save_folder_path=nothing, save_tag=nothing, Tplot=nothing, fps=30, plot_functions=nothing,plotdim=2,record_folder_path=nothing,crf=23,res=nothing,format="mp4",sbs=false, early_end_event=nothing)
 
 
     integration_tax = collect(0:dt:t_stop)
@@ -498,6 +498,8 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
     #Loop over time
     #Variable to keep track of the number of frames saved
     frame_counter = 1
+
+    end_condition_met = false
     
     try # Catch mechanism to close raw data file in case of an interruption
         @showprogress dt = 1 desc="JAMming in progress..." showspeed=true for (n, t) in pairs(integration_tax)
@@ -521,8 +523,13 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
                 current_field_state[i] = field_i
             end
 
+            #Check for early termination
+            if !isnothing(early_end_event)
+                end_condition_met = EarlyEnd.check_early_ending(current_particle_state, current_field_state, neighbours, t, dt, system, early_end_event)
+            end
+
             if !isnothing(Tsave) && !isnothing(save_functions)
-                if (n-1)%Tsave==0
+                if (n-1)%Tsave==0 || end_condition_met
 
     
                     for save_function in save_functions
@@ -534,11 +541,9 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
                     frame_counter+=1
                 end
             end
-
-
             
             #Save the states before the final dof step
-            if n==n_final_save
+            if n==n_final_save || end_condition_met
                 final_particle_state = deepcopy(current_particle_state)
                 final_field_state = deepcopy(current_field_state)
 
@@ -553,6 +558,7 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
 
                 
             end
+
 
             #Only now evolve dofs of every particle
             #Local
@@ -588,7 +594,7 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
 
             
             if !isnothing(Tplot)
-                if (n-1)%Tplot==0
+                if (n-1)%Tplot==0 || end_condition_met
                     if !isopen(f.scene)
                         GLMakie_window_closeall()
                         error("Closing the program, because live plotting window is closed.")
@@ -602,6 +608,11 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
                 end
 
             end
+
+            end_condition_met && @warn ("JAMS: Early end event condition met at time t = $(t). Finishing simulation early.")
+
+            end_condition_met && break
+
 
         end
 

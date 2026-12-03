@@ -245,6 +245,20 @@ function shape_disks!(f,ax, cpsO, cfsO)
     return ax
 end
 
+function shape_disks_transparent!(f,ax, cpsO, cfsO)
+
+    shapes = @lift filter(p -> p isa Particles.PolarShapeKernel, $cpsO)
+    isempty(shapes[]) && return ax
+
+    c = @lift( [p_i.id for p_i in $shapes for j in eachindex(p_i.xsrel)] )
+    s = @lift( [2*p_i.Rs[j] for p_i in $shapes for j in eachindex(p_i.xsrel)] )
+
+    pts = @lift([Point2f(p_i.x[1] + p_i.xsrel[j], p_i.x[2] + p_i.ysrel[j]) for p_i in $shapes for j in eachindex(p_i.xsrel)])
+
+    scatter!(ax, pts, color=c, markersize=s, marker=Circle, markerspace=:data, alpha=0.1, strokecolor=:black, strokewidth=1)
+    return ax
+end
+
 
 function shape_disks_orientation!(f,ax, cpsO, cfsO)
     shapes = @lift filter(p -> p isa Particles.PolarShapeKernel, $cpsO)
@@ -537,6 +551,21 @@ function disks_orientation!(f,ax, cpsO, cfsO)
     return ax
 end
 
+function disks_v2!(f,ax, cpsO, cfsO)
+
+
+    x = @lift([p_i.x[1] for p_i in $cpsO])
+    y = @lift([p_i.x[2] for p_i in $cpsO])
+
+    c = @lift([ log10.(sum(abs2, p_i.v)) for p_i in $cpsO])
+
+    
+    s = @lift([2*p_i.R[1]  for p_i in $cpsO])
+    scatter!(ax,x,y, color=c, markersize =s,marker = Circle, markerspace=:data,alpha=0.7, strokecolor=:black, strokewidth=1,colormap=:jet1, colorrange=(-16, 0))
+
+    return ax
+end
+
 """
     disks_v_orientation!(f, ax, cpsO, cfsO)
 
@@ -703,6 +732,19 @@ function annotate_v!(f,ax,cpsO, cfsO)
     vtext = @lift([ string(round( sqrt( p_i.v[1]^2 + p_i.v[2]^2 + p_i.v[3]^2); digits=2 )) for p_i in $cpsO])
 
     text!(ax, x,y, text=vtext)
+
+    return ax
+end
+
+function annotate_C!(f,ax,cpsO, cfsO)
+
+    x = @lift([p_i.x[1] for p_i in $cpsO])
+    y = @lift([p_i.x[2] for p_i in $cpsO])
+
+    
+    Ctext = @lift([ string( round( p_i.Cread; digits=2 )) for p_i in $cpsO])
+
+    text!(ax, x,y, text=Ctext)
 
     return ax
 end
