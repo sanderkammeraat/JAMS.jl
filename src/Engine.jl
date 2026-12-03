@@ -609,7 +609,7 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
 
             end
 
-            end_condition_met && @warn ("JAMS: Early end event condition met at time t = $(t). Finishing simulation early.")
+            end_condition_met && @info "JAMS: Early end event condition met at time t = $(t). Finishing simulation early."
 
             end_condition_met && break
 
