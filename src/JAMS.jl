@@ -16,6 +16,7 @@ using Base.Cartesian
 @reexport using Random
 @reexport using Distributions
 @reexport using LinearAlgebra
+@reexport using JLD2
 
 
 #Stub function in case GLMakie is not used (e.g. on a headless cluster)
