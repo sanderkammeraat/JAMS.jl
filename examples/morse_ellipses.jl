@@ -48,7 +48,7 @@ function relax()
 
     system = System(sizes=sizes, initial_particle_state = initial_state,forces = forces, dofevolvers = dofevolvers, Periodic=true,rcut_pair_global=6.);
     
-    sim = Euler_integrator(system,0.01, 100,Tplot=10,fps=60,plot_functions=(LPlot.ellipses!,LPlot.directors!),plotdim=2); 
+    sim = FIRE(system,0.01, 100,Tplot=10,early_end_event = EarlyEnd.mechanical_equilibrium(1,1e-16) ,fps=60,plot_functions=(LPlot.ellipses!,LPlot.directors!),plotdim=2); 
     return sim;
 
 end

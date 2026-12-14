@@ -30,6 +30,25 @@ function evolve_locally!(p_i, t, dt, dofevolver::overdamped_xvf)
     return p_i
 end
 
+@kwdef struct overdamped_xvf_along_d<:LocalDOFevolver
+    ontypes::Union{Int64,Vector{Int64}}
+    dvector::SVector{3, Float64}
+end
+
+function evolve_locally!(p_i, t, dt, dofevolver::overdamped_xvf_along_d)
+    if p_i.type in dofevolver.ontypes
+
+        #evolve
+        p_i.v = p_i.f ./p_i.zeta .* dofevolver.dvector
+        
+        p_i.x += p_i.v * dt
+        p_i.xuw += p_i.v * dt
+        
+        #reinitialize
+        p_i.f *=0.
+    end
+    return p_i
+end
 
 
 """

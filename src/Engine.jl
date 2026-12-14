@@ -322,7 +322,7 @@ function Euler_integrator(system, dt, t_stop; seed=nothing, Tsave=nothing, save_
 
     #This is really amazing: Julia rng is dependent on the task spawn structure, NOT on the 
     # parallel executation schedule, see https://julialang.org/blog/2021/11/julia-1.7-highlights/#new_rng_reproducible_rng_in_tasks
-    # for more info, so this makes the program, even with mulitithreading and dynamic thread scheduling reproducible if we create a rng for every particle and field!
+    # for more info, so this makes the program, even with multithreading and dynamic thread scheduling reproducible if we create a rng for every particle and field!
     # See for info https://github.com/JuliaLang/julia/issues/49064 !!
     if !isnothing(seed)
         master_seed = seed
@@ -797,3 +797,391 @@ function contribute_pair_forces!(i,p_i, current_particle_state, pair_forces, t, 
 end
 
 
+######################### 
+# Based on Bitzek e.a. Phys. Rev. Lett. 97, 170201, https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.97.170201
+export FIRE
+function FIRE(system, dt, t_stop; early_end_event,  Nmin =5, f_inc=1.1, f_dec=0.5, alpha_start=0.1, f_alpha=0.99, dt_max = 1000*dt, seed=nothing, Tsave=nothing, save_functions=nothing, save_folder_path=nothing, save_tag=nothing, Tplot=nothing, fps=30, plot_functions=nothing,plotdim=2,record_folder_path=nothing,crf=23,res=nothing,format="mp4",sbs=false)
+
+
+    integration_tax = collect(0:dt:t_stop)
+
+    #FIRE Np
+    NP=0
+    alpha = alpha_start
+
+
+
+    #This is really amazing: Julia rng is dependent on the task spawn structure, NOT on the 
+    # parallel executation schedule, see https://julialang.org/blog/2021/11/julia-1.7-highlights/#new_rng_reproducible_rng_in_tasks
+    # for more info, so this makes the program, even with multithreading and dynamic thread scheduling reproducible if we create a rng for every particle and field!
+    # See for info https://github.com/JuliaLang/julia/issues/49064 !!
+    if !isnothing(seed)
+        master_seed = seed
+        Random.seed!(seed)
+
+    else
+    #Otherwise generate one for reproducibility
+    #Reset seed in case user used a specific seed for initial conditions
+        Random.seed!()
+        seed = rand(1:100000000000000000000000000000)
+        master_seed = seed
+        Random.seed!(seed)
+    end
+    
+
+
+
+    if system.Periodic==false
+        @warn ("JAMS: System is set to non-periodic: you should make sure particles always stay in system sizes for correctly working cell lists. The program will catch this by throwing an error if a particle is detected outside the box.")
+    else
+        #Minimal image requires rcutoff <L/2
+        for dim=1:2
+            if system.sizes[dim]/2 <  system.rcut_pair_global
+                error("JAMS: minimal image convention requires cutoff to be smaller than L/2. Increase box sizes.")
+            end
+        end
+        if system.sizes[3]/2 <  system.rcut_pair_global
+            all_z_0 = true
+            for p_i in system.initial_particle_state
+                all_z_0 = all_z_0 * (p_i.x[3]==0.)
+            end
+            if all_z_0==false
+                error("JAMS: minimal image convention requires cutoff to be larger than L/2. Increase box sizes.")
+            end
+        end
+    end
+    let T = eltype(system.initial_particle_state)
+        if !isconcretetype(T) && !(T isa Union)
+            error("JAMS: initial particle state must be wrapped in ParticleState(...), so it gets concretely typed. Or type it yourself.")
+        end
+    end
+
+    current_particle_state = deepcopy(system.initial_particle_state)
+    current_field_state = deepcopy(system.initial_field_state)
+
+    cells = construct_cell_list(system)
+
+    neighbours = construct_neighbour_list(cells, current_particle_state, system)
+
+    external_forces = Tuple(force for force in system.forces if isa(force, Forces.ExternalForce))
+    pair_forces = Tuple(force for force in system.forces if isa(force, Forces.PairForce))
+
+    field_forces = Tuple(force for force in system.forces if isa(force, Forces.FieldForce))
+
+
+    Next = length(external_forces)
+    Npair = length(pair_forces)
+
+    Nfield = length(field_forces)
+
+    Nfieldu = length(system.field_updaters)
+
+    local_dofevolvers = Tuple(evolver for evolver in system.dofevolvers if isa(evolver, DOFevolvers.LocalDOFevolver))
+
+    global_dofevolvers = Tuple(evolver for evolver in system.dofevolvers if isa(evolver, DOFevolvers.GlobalDOFevolver))
+
+    field_dofevolvers = Tuple(evolver for evolver in system.dofevolvers if isa(evolver, DOFevolvers.FieldDOFevolver))
+
+    
+
+
+
+
+
+    rngs_fields = [Xoshiro(master_seed+i) for i in eachindex(current_field_state)]
+
+    #Assuming number of fields stay constant
+    rngs_particles = [Xoshiro(length(current_field_state)+master_seed+i) for i in eachindex(current_particle_state)]
+
+
+    if !isnothing(Tsave)
+        save_nax = [n for n in eachindex(integration_tax) if (n-1)%Tsave==0]
+        save_tax = [ integration_tax[n] for n in eachindex(integration_tax) if (n-1)%Tsave==0 ]
+
+        #Prepare save folder
+        #If folder already exists, simply returns folder path. If folder is not existing, it will create the (sub)folders and return the path
+        mkpath(save_folder_path)
+
+        if isnothing(save_tag)
+            JAMS_file_name = "JAMS_container.jld2"
+
+            JAMS_final_state_file_name = "JAMS_final_state.jld2"
+            
+            raw_data_file_name = "raw_data.h5"
+        else
+            JAMS_file_name = save_tag * "_"* "JAMS_container.jld2"
+
+            JAMS_final_state_file_name = save_tag * "_"* "JAMS_final_state.jld2"
+            
+            raw_data_file_name = save_tag * "_"*"raw_data.h5"
+        end
+
+        if isfile(joinpath(save_folder_path, JAMS_file_name)) || isfile(joinpath(save_folder_path, raw_data_file_name)) ||  isfile(joinpath(save_folder_path, JAMS_final_state_file_name))
+            error("JAMS: Specified save folder already contains JAMS file(s): " * JAMS_file_name * " and/or " * raw_data_file_name*". JAMS aborted to prevent overwriting.")
+        end
+
+        #Store system and integration info in JAMS container
+        jldopen(joinpath(save_folder_path, JAMS_file_name),"a+") do JAMS_file
+
+            JAMS_file["system"] = system
+
+            #It takes too much space to save the full integration axis
+            #JAMS_file["integration_info/integration_tax"] = integration_tax
+
+            JAMS_file["integration_info/dt"] = dt
+
+            JAMS_file["integration_info/t_stop"] = t_stop
+
+            JAMS_file["integration_info/Tsave"] = Tsave
+
+            JAMS_file["integration_info/save_tax"] = save_tax
+
+            JAMS_file["integration_info/master_seed"] = master_seed
+
+            if !isnothing(save_functions)
+                JAMS_file["integration_info/save_functions"] = save_functions
+            end
+
+            if !isnothing(Tplot)
+
+                JAMS_file["integration_info/Tplot"] = Tplot
+
+                JAMS_file["integration_info/fps"] = fps
+
+                JAMS_file["integration_info/plot_functions"] = plot_functions
+
+                JAMS_file["integration_info/plotdim"] = plotdim
+
+
+            end
+            
+
+
+        end
+
+        #Store similar info in raw_data container
+        h5open(joinpath(save_folder_path, raw_data_file_name),"cw") do raw_data_file
+
+            save_raw_metadata!(raw_data_file, system,external_forces,pair_forces, field_forces,local_dofevolvers, global_dofevolvers, field_dofevolvers,dt, t_stop, Tsave,save_tax,master_seed)
+
+        end
+   
+    end
+    if !isnothing(Tsave)
+        n_final_save = save_nax[end]
+    else
+        n_final_save = length(integration_tax)
+    end
+
+    if !isnothing(Tplot) 
+        cpsO = Observable(current_particle_state)
+        cfsO = Observable(current_field_state)
+        tO = Observable(0.)
+        f, ax = setup_system_plotting(system.sizes,plot_functions, plotdim,cpsO,cfsO,tO,fps,res=res, sbs=sbs)
+        
+
+    end
+    video_stream = ( !isnothing(record_folder_path) && !isnothing(Tplot) ) ? VideoStream(f, format = format, framerate = fps, visible=true,compression=crf) : nothing
+    #Open the files to update over simulation run time
+    raw_data_file = !isnothing(Tsave) ? h5open(joinpath(save_folder_path, raw_data_file_name),"r+") : nothing
+
+
+    #Loop over time
+    #Variable to keep track of the number of frames saved
+    frame_counter = 1
+
+    end_condition_met = false
+
+    dtd = dt
+    td = 0.0
+    
+    try # Catch mechanism to close raw data file in case of an interruption
+        @showprogress dt = 1 desc="JAMming in progress..." showspeed=true for (n, t) in pairs(integration_tax)
+
+            
+
+            current_particle_state = threaded_particle_step!(current_particle_state,Next,external_forces, Npair,pair_forces,td, dtd, system,neighbours,rngs_particles)
+
+            
+
+            if Nfield>0
+                for i in eachindex(current_particle_state)
+                    p_i = PRow(current_particle_state, i)
+                    contribute_field_forces!(p_i, current_field_state,field_forces, td, dtd,system,rngs_particles)
+                end
+            end
+
+            #Field update loop
+            for i in eachindex(current_field_state)
+
+                field_i = current_field_state[i]
+
+                field_i = field_step!(i, field_i,current_field_state,Nfieldu,td,dtd, system, rngs_fields)
+
+                current_field_state[i] = field_i
+            end
+
+            #Check for early termination
+            if !isnothing(early_end_event)
+                end_condition_met = EarlyEnd.check_early_ending(current_particle_state, current_field_state, neighbours, td, dtd, system, early_end_event)
+            end
+
+            if !isnothing(Tsave) && !isnothing(save_functions)
+                if (n-1)%Tsave==0 || end_condition_met
+
+    
+                    for save_function in save_functions
+
+                        save_function(raw_data_file,current_particle_state,current_field_state, n, Tsave, td,frame_counter)
+                        
+                    end
+
+                    frame_counter+=1
+                end
+            end
+            
+            #Save the states before the final dof step
+            if n==n_final_save || end_condition_met
+                final_particle_state = deepcopy(current_particle_state)
+                final_field_state = deepcopy(current_field_state)
+
+
+
+                if !isnothing(Tsave)
+                    jldopen(joinpath(save_folder_path, JAMS_final_state_file_name),"a+",iotype=IOStream ) do JAMS_file
+
+                        JAMS_file["SIM"]=SIM(final_particle_state, final_field_state, deepcopy(dt), deepcopy(td), deepcopy(system),true);
+                    end
+                end
+
+                
+            end
+
+            #FIRE
+
+
+            P = 0.0
+            v2 = 0.0
+            f2 = 0.0
+            dtref = dtd
+            for i in eachindex(current_particle_state)
+                p_i = PRow(current_particle_state, i)
+                if p_i.type in early_end_event.ontypes
+
+                    #Update according to MD step
+
+                    P+= dot(p_i.v, p_i.f)
+
+                    v2 += sum(abs2, p_i.v)
+
+                    f2 += sum(abs2, p_i.f)
+
+                    
+                end
+            end
+            if f2>0.0
+                fact = sqrt(v2/f2)
+                for i in eachindex(current_particle_state)
+                    p_i = PRow(current_particle_state, i)
+
+                    if p_i.type in early_end_event.ontypes
+
+                        p_i.v = (1-alpha) * p_i.v + alpha * fact* p_i.f
+                    end
+                end
+            end
+
+            
+            
+            if P>0
+                NP+=1
+
+                if NP>Nmin
+                    dtd = min(dtd*f_inc, dt_max)
+
+                    alpha = alpha * f_alpha
+                end
+
+            else #P<=0
+                NP=0
+                dtd = dtd*f_dec
+                alpha = alpha_start
+                for i in eachindex(current_particle_state)
+
+                    p_i = PRow(current_particle_state, i)
+                    if p_i.type in early_end_event.ontypes
+                    
+                        p_i.v *=0.0
+                    end
+                end
+
+
+            end
+            for i in eachindex(current_particle_state)
+                p_i = PRow(current_particle_state, i)
+                if p_i.type in early_end_event.ontypes
+                    p_i.v+= p_i.f /p_i.m * dtref
+                    p_i.x += p_i.v * dtref
+                    p_i.xuw += p_i.v * dtref
+                    #reinitialize
+                    p_i.f *=0.0
+                end
+            end
+
+            
+
+            #Perform checks
+
+            current_particle_state = threaded_periodic_bc!(current_particle_state,system)
+
+            if check_for_rebuild(neighbours, current_particle_state, system)
+                cells = update_cells!(cells, current_particle_state)
+                neighbours=update_neighbour_list!(neighbours, cells, current_particle_state, system)
+            end
+
+
+
+            
+            if !isnothing(Tplot)
+                if (n-1)%Tplot==0 || end_condition_met
+                    if !isopen(f.scene)
+                        GLMakie_window_closeall()
+                        error("Closing the program, because live plotting window is closed.")
+                    end
+                    notify(cpsO)#[] = current_particle_state
+                    notify(cfsO)#[]= current_field_state
+                    tO[] = td
+                    if !isnothing(video_stream)
+                        recordframe!(video_stream)
+                    end
+                end
+
+            end
+
+            end_condition_met && @info "JAMS: Early end event condition met at time t = $(td). Finishing simulation early."
+
+            end_condition_met && break
+            td+=dtd
+
+        end
+
+        return SIM(deepcopy(current_particle_state), deepcopy(current_field_state), deepcopy(dt), deepcopy(t_stop), deepcopy(system),true);
+
+    catch e
+
+        println("Safely aborting")
+        rethrow(e)
+
+    finally 
+        if !isnothing(Tsave)
+            flush(raw_data_file)
+            close(raw_data_file)
+        end
+        if !isnothing(video_stream)
+            save( joinpath(mkpath(record_folder_path),"movie."*format), video_stream)
+        end
+    end
+end
+#Just because we can, define an emoji alias for this relaxer
+export 🔥
+const 🔥 = FIRE

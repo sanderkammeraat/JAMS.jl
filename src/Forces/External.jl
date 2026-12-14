@@ -26,6 +26,18 @@ function contribute_external_force!(p_i,t, dt,rngs_particles, system, force::sel
     return p_i
 end
 
+@kwdef struct linear_shear_along_x <: ExternalForce
+    ontypes::Union{Int64,Vector{Int64}}
+    a::Float64
+end
+
+function contribute_external_force!(p_i,t, dt,rngs_particles, system, force::linear_shear_along_x)
+    if p_i.type in force.ontypes
+        p_i.f += SVector{3, Float64}(force.a * p_i.x[2],0.0 , 0.0)
+    end
+    return p_i
+end
+
 """
     planar_rotational_noise(; ontypes, Dr, normal=[0, 0, 1])
 
