@@ -28,7 +28,7 @@ function simulation()
     system = System(sizes=sizes, initial_particle_state = initial_state,forces = forces, dofevolvers = dofevolvers, Periodic=true,rcut_pair_global=2.5*(1+poly));
     #Color corresponds to, in overdamped limit, |force_i|^2
     sim = 🔥(system,0.01, 1e5,Tplot=1000,fps=60,plot_functions=(LPlot.disks_v2!,),plotdim=2, early_end_event=EarlyEnd.mechanical_equilibrium(1, 1e-16),
-    #save_functions = (Save.polar_particle!,), Tsave=2000, save_folder_path = joinpath(homedir(),"test_saving_early_end")
+    save_functions = (Save.polar_particle!,), Tsave=2000, save_folder_path = joinpath(homedir(),"test_saving_early_end_2")
     ); 
 
     return sim;
@@ -38,5 +38,15 @@ end
 
 sim = simulation();
 
+
+
+using JLD2
+
+file = jldopen("/Users/kammeraat/test_saving_early_end_2/raw_data.h5")
+
+length(file["frames"]["particles"])
+
+
+close(file)
 
 

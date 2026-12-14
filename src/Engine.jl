@@ -1032,7 +1032,7 @@ function FIRE(system, dt, t_stop; early_end_event,  Nmin =5, f_inc=1.1, f_dec=0.
     
                     for save_function in save_functions
 
-                        save_function(raw_data_file,current_particle_state,current_field_state, n, Tsave, td,frame_counter)
+                        save_function(raw_data_file,current_particle_state,current_field_state,frame_counter, Tsave, td,frame_counter)
                         
                     end
 
