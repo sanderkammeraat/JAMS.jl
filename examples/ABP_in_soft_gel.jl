@@ -28,7 +28,7 @@ function relaxation()
     print(sizes)
 
     system =  System(sizes=sizes, initial_particle_state = initial_state,forces = forces, dofevolvers = dofevolvers, Periodic=true,rcut_pair_global=2.5*(1+poly));
-    sim = Euler_integrator(system,0.01, 60, Tplot=10,fps=60,plot_functions=(LPlot.disks_type!, LPlot.directors!, LPlot.velocity_vectors!), plotdim=2); 
+    sim = FIRE(system,0.01, 60, Tplot=10,fps=60,plot_functions=(LPlot.disks_type!, LPlot.directors!, LPlot.velocity_vectors!), plotdim=2,early_end_event = EarlyEnd.mechanical_equilibrium([1,2],1e-16)); 
     return sim;
 
 end
@@ -48,7 +48,7 @@ function morse_relaxation(relaxation)
     #Run integration
     #Use plot_disks! for nice visualss
     #Use plot_points! for fast plotting
-    sim = Euler_integrator(system,0.05, 5e2, Tplot=10,fps=60,plot_functions=(LPlot.disks_type!,LPlot.velocity_vectors!),plotdim=2)#, record_folder_path=joinpath(homedir(),"soft_gel_19_03-2026_v2"), res= (1000,1000))# plot_velocity_vectors!), plotdim=2 )#, record_folder_path=joinpath(homedir(),"soft_gel_05-01-2026"), res= (1000,1000)); 
+    sim = FIRE(system,0.05, 5e2, Tplot=10,fps=60,plot_functions=(LPlot.disks_type!,LPlot.velocity_vectors!),plotdim=2,early_end_event = EarlyEnd.mechanical_equilibrium([1,2],1e-16))#, record_folder_path=joinpath(homedir(),"soft_gel_19_03-2026_v2"), res= (1000,1000))# plot_velocity_vectors!), plotdim=2 )#, record_folder_path=joinpath(homedir(),"soft_gel_05-01-2026"), res= (1000,1000)); 
     return sim;
 
 end
